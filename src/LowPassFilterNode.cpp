@@ -129,11 +129,20 @@ LowPassFilterNode::LowPassFilterNode(const rclcpp::NodeOptions & node_options,
   perc_sub_topic_ = this->declare_parameter("perc_sub_topic", perc_sub_topic_);
   perc_pub_topic_ = this->declare_parameter("perc_pub_topic", perc_pub_topic_);
   config_file_ = this->declare_parameter("config_file", config_file_);
+  enable_attribute_filter_ =
+    this->declare_parameter("enable_attribute_filter", enable_attribute_filter_);
+  age_filter_window_ =
+    this->declare_parameter("age_filter_window", age_filter_window_);
+  gender_filter_window_ =
+    this->declare_parameter("gender_filter_window", gender_filter_window_);
 
   RCLCPP_WARN_STREAM(this->get_logger(),
     "\n perc_sub_topic: " << perc_sub_topic_
     << "\n perc_pub_topic: " << perc_pub_topic_
     << "\n config_file: " << config_file_
+    << "\n enable_attribute_filter: " << enable_attribute_filter_
+    << "\n age_filter_window: " << age_filter_window_
+    << "\n gender_filter_window: " << gender_filter_window_
   );
 
   if (ParseFromFile(config_file_) != 0) {
@@ -213,10 +222,40 @@ ai_msgs::msg::PerceptionTargets::SharedPtr LowPassFilterNode::DoProcess(
     ai_msgs::msg::Target new_target;
     new_target.set__type(target.type);
     new_target.set__track_id(target.track_id);
-    new_target.set__attributes(target.attributes);
     new_target.set__captures(target.captures);
 
     std::string target_key = target.type + std::to_string(target.track_id);
+
+    // smooth age/gender attributes per track, other attributes pass through
+    for (const auto &attribute : target.attributes) {
+      ai_msgs::msg::Attribute new_attribute = attribute;
+      if (enable_attribute_filter_ &&
+          (attribute.type == "age" || attribute.type == "gender")) {
+        int window_size = (attribute.type == "age")
+          ? age_filter_window_ : gender_filter_window_;
+        if (window_size > 1) {
+          std::string attribute_key = target_key + attribute.type;
+          auto filter_iter = attribute_filters_.find(attribute_key);
+          if (filter_iter == attribute_filters_.end()) {
+            AttributeFilter::Mode mode = (attribute.type == "age")
+              ? AttributeFilter::Mode::kMedian
+              : AttributeFilter::Mode::kMajority;
+            filter_iter = attribute_filters_.emplace(
+              attribute_key,
+              std::make_shared<AttributeFilter>(
+                mode, static_cast<size_t>(window_size))).first;
+          }
+          new_attribute.set__value(
+            static_cast<float>(
+              filter_iter->second->Filter(
+                static_cast<double>(attribute.value))));
+          track_update_map_[attribute_key] =
+            std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        }
+      }
+      new_target.attributes.push_back(new_attribute);
+    }
 
     for (const auto& roi : target.rois) {
       std::string key = target_key + roi.type;
@@ -340,13 +379,15 @@ int LowPassFilterNode::ClearCache(const ai_msgs::msg::PerceptionTargets::SharedP
         kps_filter_pairs_.erase(key);
       }
     }
+    attribute_filters_.erase(target_key + "age");
+    attribute_filters_.erase(target_key + "gender");
   }
   
   if (!track_update_map_.empty()) {
     // clear timeout track cache
     auto time_now = std::chrono::duration_cast<std::chrono::seconds>(
       std::chrono::system_clock::now().time_since_epoch()).count();
-    for (auto iter = track_update_map_.begin(); iter != track_update_map_.end(); iter++) {
+    for (auto iter = track_update_map_.begin(); iter != track_update_map_.end();) {
       auto track_update_last = iter->second;
       auto key = iter->first;
       if (time_now - track_update_last > track_timeout_sec_) {
@@ -356,10 +397,12 @@ int LowPassFilterNode::ClearCache(const ai_msgs::msg::PerceptionTargets::SharedP
         if (kps_filter_pairs_.find(key) != kps_filter_pairs_.end()) {
           kps_filter_pairs_.erase(key);
         }
-        iter = track_update_map_.erase(iter);
-        if (iter == track_update_map_.end()) {
-          break;
+        if (attribute_filters_.find(key) != attribute_filters_.end()) {
+          attribute_filters_.erase(key);
         }
+        iter = track_update_map_.erase(iter);
+      } else {
+        ++iter;
       }
     }
   }

@@ -4,6 +4,8 @@
 
 本滤波算法功能包采用`OneEuroFilter`滤波策略对点和框做平滑操作，用于对感知结果中的人体、人脸、人手等检测框和关键点数据进行位置纠正，修复框和点的抖动问题。
 
+同时支持对目标属性中的 `age`（年龄）和 `gender`（性别）做滑窗平滑：`age` 使用滑窗中位数，`gender` 使用滑窗多数投票（平票时保持上一次输出），避免属性值频繁跳变。该功能可通过参数开关，窗口大小可配置。
+
 # 安装方法
 
 ```bash
@@ -37,6 +39,9 @@ ros2 launch tros_lowpass_filter low_pass.launch.py
 | config_file    | std::string | 滤波参数配置文件             | 否       | 推荐使用默认配置    | tros_lowpass_filter安装路径下的params/low_pass.json           |
 | perc_pub_topic | std::string | 发布经过滤波后的信息的topic名 | 否       | 根据实际部署环境配置 | /tros_perc_render |
 | perc_sub_topic | std::string | 订阅的滤波前的信息的topic名   | 否       | 根据实际部署环境配置 | /tros_perc_fusion     |
+| enable_attribute_filter | bool | 是否开启目标属性（age/gender）平滑 | 否 | true/false | true |
+| age_filter_window | int | 年龄属性平滑滑窗大小（自动取奇数，1 表示不平滑） | 否 | >=1 | 15 |
+| gender_filter_window | int | 性别属性平滑滑窗大小（自动取奇数，1 表示不平滑） | 否 | >=1 | 15 |
 
 # 配置说明
 
@@ -53,6 +58,10 @@ ros2 launch tros_lowpass_filter low_pass.launch.py
 配置中`types`指定了`"face", "face_kps", "hand", "hand_kps", "head", "body", "body_kps", "default"`类别的滤波参数，如果框/点的类别不在`"face", "face_kps", "hand", "hand_kps", "head", "body", "body_kps"`范围内，则使用默认的`"default"`类别的参数。
 
 用户也可以为新的类别添加滤波参数。
+
+3. 属性（age/gender）平滑。
+
+属性平滑不使用`low_pass.json`，由节点参数`enable_attribute_filter`、`age_filter_window`、`gender_filter_window`控制（launch 参数同名）。窗口越大属性越稳定、响应越慢；窗口为 1 时不进行平滑。窗口会强制取奇数，避免中位数/多数投票出现平票。
 
 # 滤波原理
 

@@ -4,6 +4,8 @@ English| [简体中文](./README_cn.md)
 
 This filtering algorithm package uses the `OneEuroFilter` filtering strategy to smooth points and boxes, which is used to correct the positions of detection boxes and keypoint data such as human bodies, faces, and hands in perception results, and to fix the jitter issues of boxes and points.
 
+It also smooths the `age` and `gender` target attributes with sliding windows: `age` uses a sliding-window median and `gender` uses a sliding-window majority vote (keeping the previous output on ties), so the attributes do not jump frequently. This feature can be enabled/disabled by parameter and the window sizes are configurable.
+
 # Installation Method
 
 ```bash
@@ -37,6 +39,9 @@ After startup, the node subscribes to the [hobot_msgs/ai_msgs/msg/PerceptionTarg
 | config_file           | std::string    | Filtering parameter configuration file       | No       | Recommended to use default configuration | Path to params/low_pass.json under the installation of tros_lowpass_filter |
 | perc_pub_topic        | std::string    | Topic name for publishing filtered information | No       | Configure according to actual deployment environment | /tros_perc_render |
 | perc_sub_topic        | std::string    | Topic name for subscribing to unfiltered information | No       | Configure according to actual deployment environment | /tros_perc_fusion |
+| enable_attribute_filter | bool | Enable smoothing of target attributes (age/gender) | No | true/false | true |
+| age_filter_window | int | Sliding window size for age attribute smoothing (forced odd; 1 disables smoothing) | No | >=1 | 15 |
+| gender_filter_window | int | Sliding window size for gender attribute smoothing (forced odd; 1 disables smoothing) | No | >=1 | 15 |
 
 # Configuration Instructions
 
@@ -53,6 +58,10 @@ The `beta` in the filtering configuration parameters is used to reduce delay, th
 The `types` in the configuration specifies the filtering parameters for categories such as `"face", "face_kps", "hand", "hand_kps", "head", "body", "body_kps", "default"`. If the category of the box/point is not within `"face", "face_kps", "hand", "hand_kps", "head", "body", "body_kps"`, then use the parameters of the default `"default"` category.
 
 Users can also add filtering parameters for new categories.
+
+3. Attribute (age/gender) smoothing.
+
+Attribute smoothing does not use `low_pass.json`; it is controlled by node parameters `enable_attribute_filter`, `age_filter_window`, and `gender_filter_window` (the launch arguments have the same names). A larger window makes attributes more stable but slower to respond; a window of 1 disables smoothing. The window is forced to an odd size to avoid ties in median/majority voting.
 
 # Filtering Principle
 
