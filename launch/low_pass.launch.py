@@ -37,6 +37,18 @@ def generate_launch_description():
         'config_file',
         default_value=os.path.join(get_package_share_directory('tros_lowpass_filter'), 'params', 'low_pass.json'),
         description='Full path to the ROS2 parameters file to use for all low-pass filters')
+    enable_attribute_filter_arg = DeclareLaunchArgument(
+        'enable_attribute_filter',
+        default_value='true',
+        description='enable smoothing of target attributes (age/gender)')
+    age_filter_window_arg = DeclareLaunchArgument(
+        'age_filter_window',
+        default_value='15',
+        description='sliding window size for age attribute smoothing')
+    gender_filter_window_arg = DeclareLaunchArgument(
+        'gender_filter_window',
+        default_value='15',
+        description='sliding window size for gender attribute smoothing')
 
     tros_lowpass_filter_node = Node(
         package='tros_lowpass_filter',
@@ -45,7 +57,10 @@ def generate_launch_description():
         parameters=[
             {'perc_sub_topic': LaunchConfiguration('lowpass_perc_sub_topic')},
             {'perc_pub_topic': LaunchConfiguration('lowpass_perc_pub_topic')},
-            {'config_file': LaunchConfiguration('config_file')}
+            {'config_file': LaunchConfiguration('config_file')},
+            {'enable_attribute_filter': LaunchConfiguration('enable_attribute_filter')},
+            {'age_filter_window': LaunchConfiguration('age_filter_window')},
+            {'gender_filter_window': LaunchConfiguration('gender_filter_window')}
         ],
         arguments=['--ros-args', '--log-level', LaunchConfiguration('log_level')]
     )
@@ -55,5 +70,8 @@ def generate_launch_description():
     ld.add_action(perc_sub_topic_arg)
     ld.add_action(perc_pub_topic_arg)
     ld.add_action(declare_config_file_arg)
+    ld.add_action(enable_attribute_filter_arg)
+    ld.add_action(age_filter_window_arg)
+    ld.add_action(gender_filter_window_arg)
     ld.add_action(tros_lowpass_filter_node)
     return ld

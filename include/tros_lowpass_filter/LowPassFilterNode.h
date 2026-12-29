@@ -26,6 +26,7 @@
 
 #include "LowPassFilter.h"
 #include "OneEuroFilter.h"
+#include "AttributeFilter.h"
 
 namespace tros {
 
@@ -75,6 +76,11 @@ class LowPassFilterNode : public rclcpp::Node {
   // key is type_id
   std::map<std::string, filtersVector> kps_filter_pairs_;
   std::map<std::string, filtersVector> box_filter_pairs_;
+  // key is target type + track_id + attribute type (e.g. "person1age")
+  std::map<std::string, std::shared_ptr<AttributeFilter>> attribute_filters_;
+  bool enable_attribute_filter_ = true;
+  int age_filter_window_ = 15;
+  int gender_filter_window_ = 15;
   const size_t cache_warnning_size_ = 100;
   uint64_t track_timeout_sec_ = 10;
   // key is type_id, value is the lastest timestamp of second
